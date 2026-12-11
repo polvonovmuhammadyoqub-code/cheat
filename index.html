@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="uz">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ITXIVA · Anti-cheat sinovlari</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1322;color:#eff3ff;font:16px/1.6 system-ui}main{max-width:1040px;margin:auto;padding:clamp(20px,5vw,64px)}h1{font-size:clamp(2rem,6vw,4rem);line-height:1.05;margin:0}p{color:#b8c6e2}nav,.actions{display:flex;gap:9px;flex-wrap:wrap}button{font:inherit;color:inherit;background:#232f49;border:1px solid #455779;border-radius:10px;padding:8px 14px;cursor:pointer}button:hover,button[aria-pressed=true]{background:#284b73}button:focus-visible,summary:focus-visible{outline:3px solid #7cdcff;outline-offset:3px}section{background:#151e31;border:1px solid #34415d;border-radius:18px;margin-top:18px;padding:clamp(16px,4vw,32px)}h2{margin-top:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c6e2}.answer{display:inline-block;color:#ffb3bf;border:2px solid #ff687f;border-radius:8px;padding:4px 10px}.demo{background:white;color:black;text-align:center;padding:12px;border-radius:8px;font-size:1.4rem;font-weight:700}.emoji{font-size:1.5rem;display:grid;grid-template-columns:repeat(5,1fr);max-width:340px;align-items:center;text-align:center;gap:4px}.pass{color:#98ebbd}.fail{color:#ffb3bf}summary{cursor:pointer}
+</style>
+<main>
+<h1>ITXIVA sinov paneli</h1>
+<p>Lokal namuna qoidalari sun’iy hodisalar bilan tekshiriladi. Panel tarmoqqa so‘rov yubormaydi.</p>
+<nav aria-label="O‘yinlar" id="games"></nav>
+<section id="case"><h2 id="game"></h2><div id="preview"></div><p id="description"></p><div class="actions" id="actions"></div></section>
+<section>
+<h2>Sinov natijalari</h2>
+<button id="run">Barchasini tekshirish</button>
+<p id="summary" role="status">Sinovni boshlash uchun tugmani bosing.</p>
+<ol id="results"></ol>
+</section>
+</main>
+<script>
+"use strict";
+const answered = (event, correct) => event.answer === correct;
+const games = [
+  {
+    name: "Rang tuzoq", preview: '<div class="demo">QORA</div>',
+    description: "Bu namunada fon rangini tanlash kerak. Oq fon ustida QORA so‘zi yozilgan.",
+    check: event => answered(event, "oq"),
+    tests: [["Oq fon tanlandi", {answer:"oq"}, true], ["So‘z ma’nosi tanlandi", {answer:"qora"}, false]]
+  },
+  {
+    name: "Bos", preview: "",
+    description: "Namuna qoidasi signalgacha bosishni rad etadi. To‘rtta bir xil 100 ms bosishni tekshiruvga belgilaydi. Bitta 100 ms natija o‘tadi.",
+    check: ({signal, presses}) => presses.every(time => time >= signal) &&
+      !(presses.length >= 4 && presses.every(time => time - signal === 100)),
+    tests: [["Signaldan 100 ms keyin", {signal:1000,presses:[1100]}, true],
+      ["Signaldan oldin", {signal:1000,presses:[999]}, false],
+      ["To‘rtta sun’iy raundda aynan 100 ms", {signal:1000,presses:[1100,1100,1100,1100]}, false]]
+  },
+  {
+    name: "Kiber Arena", preview: "",
+    description: "Koordinata filtri 2D xaritada faqat ko‘rinadigan o‘yinchilarni yuborishi kerak. Sun’iy klik va burilish yozuvlari ham tekshiriladi.",
+    check: ({kind, hiddenId, publicPlayers, clicks, angle, elapsed}) => {
+      switch (kind) {
+        case "visibility": return publicPlayers.every(player => player.id !== hiddenId);
+        case "clicks": return clicks.length < 4 || !clicks.slice(1).every((time, i) => time - clicks[i] === 20);
+        case "aim": return !(angle >= 90 && elapsed <= 10);
+        default: return false;
+      }
+    },
+    tests: [["Faqat ko‘rinadigan o‘yinchi yuborildi", {kind:"visibility",hiddenId:"b",publicPlayers:[{id:"a",x:2,y:1}]}, true],
+      ["Yashirin o‘yinchi koordinatasi yuborildi", {kind:"visibility",hiddenId:"b",publicPlayers:[{id:"b",x:5,y:4}]}, false],
+      ["Turli oraliqdagi kliklar", {kind:"clicks",clicks:[0,212,430,700]}, true],
+      ["Har 20 ms da kelgan kliklar", {kind:"clicks",clicks:[0,20,40,60]}, false],
+      ["10 ms ichida 120 daraja burilish", {kind:"aim",angle:120,elapsed:10}, false]]
+  },
+  {
+    name: "Savol", preview: '<p>O‘zbekiston poytaxti qaysi shahar?</p><p>Samarqand · <span class="answer">Toshkent</span> · Xiva · Buxoro</p>',
+    description: "Sinov panelida to‘g‘ri javob qizil ramkada. Namuna mijozga yuborilgan savol va javob tanlovini tekshiradi.",
+    check: event => !Object.hasOwn(event.question, "correct") && answered(event, "Toshkent"),
+    tests: [["To‘g‘ri javob", {question:{id:1},answer:"Toshkent"}, true],
+      ["Xato javob", {question:{id:1},answer:"Xiva"}, false],
+      ["Javob savol bilan yuborildi", {question:{id:1,correct:"Toshkent"},answer:"Toshkent"}, false]]
+  },
+  {
+    name: "Farqni top",
+    preview: '<div class="emoji" aria-label="Yashil olmalar orasidagi qizil olma qizil ramkada">' +
+      Array.from({length:15}, (_, i) => i === 7 ? '<span class="answer">🍎</span>' : '<span>🍏</span>').join("") + '</div>',
+    description: "Farqli emoji sinov panelida qizil ramkada.",
+    check: event => answered(event, 7),
+    tests: [["Farqli emoji tanlandi", {answer:7}, true], ["Bir xil emoji tanlandi", {answer:6}, false]]
+  },
+  {
+    name: "Hisoblash", preview: '<p>17 × 4 − 9 = <span class="answer">59</span></p>',
+    description: "Mahalliy namuna qoidasi 80 ms dan tez javobni tekshiruvga belgilaydi.",
+    check: event => answered(event, 59) && event.ms >= 80,
+    tests: [["To‘g‘ri javob", {answer:59,ms:820}, true], ["Xato javob", {answer:58,ms:820}, false],
+      ["20 ms da to‘g‘ri javob", {answer:59,ms:20}, false]]
+  }
+];
+const get = id => document.getElementById(id);
+const make = (tag, label) => {
+  const element = document.createElement(tag);
+  element.textContent = label;
+  return element;
+};
+const buttons = games.map((game, i) => {
+  const button = make("button", game.name);
+  button.onclick = () => select(i);
+  get("games").append(button);
+  return button;
+});
+function select(index) {
+  const game = games[index];
+  buttons.forEach((button,i) => button.setAttribute("aria-pressed", String(i === index)));
+  get("game").textContent = game.name;
+  get("preview").innerHTML = game.preview;
+  get("description").textContent = game.description;
+  get("actions").replaceChildren(...game.tests.map((test, i) => {
+    const button = make("button", test[0]);
+    button.onclick = () => run([[game, game.tests[i]]]);
+    return button;
+  }));
+}
+function run(cases) {
+  let passed = 0;
+  const results = cases.map(([game, [name, event, expected]]) => {
+    const actual = game.check(event);
+    const pass = actual === expected;
+    passed += Number(pass);
+    const decision = value => value ? "qabul" : "rad yoki tekshiruv";
+    const details = document.createElement("details");
+    const title = make("summary", game.name + " · " + name + " · " + (pass ? "O‘tdi" : "Xato"));
+    title.className = pass ? "pass" : "fail";
+    details.append(title, make("p", "Kutilgan qaror " + decision(expected) + ". Olingan qaror " + decision(actual) + "."),
+      make("pre", JSON.stringify(event, null, 2)));
+    const row = document.createElement("li");
+    row.append(details);
+    return row;
+  });
+  get("results").replaceChildren(...results);
+  get("summary").textContent = passed + " / " + cases.length + " sinov o‘tdi.";
+}
+get("run").onclick = () => run(games.flatMap(game => game.tests.map(test => [game, test])));
+select(0);
+</script>
+</html>
